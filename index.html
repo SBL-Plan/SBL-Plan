@@ -2492,7 +2492,7 @@ body.theme-highcontrast .nav-btn.active {
   <script>
 
 // ========== SBL Plan App ==========
-const APP_VERSION = '2026-11-30a';
+const APP_VERSION = '2026-12-14a';
 const STORAGE_KEY = 'sbl_plan_data_v1';
 
 /* Firebase optional — leave empty for this-device accounts */
@@ -6300,6 +6300,26 @@ function addPoints(n) {
 }
 
 // ---------- Habits ----------
+function isHabitDayFrozen(habit, dateKey) {
+  if (!habit || !dateKey) return false;
+  // Active range freeze: freezeFrom .. freezeUntil (inclusive)
+  if (habit.freezeFrom && habit.freezeUntil) {
+    if (dateKey >= habit.freezeFrom && dateKey <= habit.freezeUntil) return true;
+  }
+  // Per-day freezes (if any)
+  if (Array.isArray(habit.freezeDays) && habit.freezeDays.includes(dateKey)) return true;
+  return false;
+}
+
+function habitFreezeStatus(habit) {
+  const t = todayStr();
+  if (!habit) return null;
+  if (habit.freezeFrom && habit.freezeUntil && t <= habit.freezeUntil) {
+    return { active: true, from: habit.freezeFrom, until: habit.freezeUntil };
+  }
+  return null;
+}
+
 function renderTodayHabits() {
   const grid = document.getElementById('today-habits');
   const t = todayStr();
@@ -6312,13 +6332,17 @@ function renderTodayHabits() {
   grid.innerHTML = state.habits.map(h => {
     const done = h.history && h.history[t];
     const streak = calcStreak(h);
+    const freeze = habitFreezeStatus(h);
     const safeName = String(h.name || '').replace(/</g,'&lt;');
     const safeEmoji = String(h.emoji || '✅').replace(/</g,'&lt;');
+    const freezeLabel = freeze
+      ? ` · ❄️ until ${typeof formatShort === 'function' ? formatShort(freeze.until) : freeze.until}`
+      : '';
     return `
       <div class="habit-card ${done ? 'done-today' : ''}" onclick="toggleHabit('${h.id}')">
         <div class="habit-emoji">${safeEmoji}</div>
         <div class="habit-name">${safeName}</div>
-        <div class="habit-streak">${done ? 'Done!' : 'Tap me'} · 🔥 ${streak}</div>
+        <div class="habit-streak">${done ? 'Done!' : (freeze ? 'Frozen' : 'Tap me')} · 🔥 ${streak}${freezeLabel}</div>
       </div>
     `;
   }).join('');
@@ -6336,15 +6360,21 @@ function renderHabits() {
   list.innerHTML = state.habits.map(h => {
     const streak = calcStreak(h);
     const done = h.history && h.history[t];
+    const freeze = habitFreezeStatus(h);
     const safeName = String(h.name || '').replace(/</g,'&lt;');
     const safeEmoji = String(h.emoji || '✅').replace(/</g,'&lt;');
+    const freezeLabel = freeze
+      ? `<div class="card-meta" style="margin-top:4px">❄️ Frozen until ${typeof formatShort === 'function' ? formatShort(freeze.until) : freeze.until}</div>`
+      : '';
     return `
       <div class="habit-card ${done ? 'done-today' : ''}" onclick="toggleHabit('${h.id}')">
         <div class="habit-emoji">${safeEmoji}</div>
         <div class="habit-name">${safeName}</div>
-        <div class="habit-streak">${done ? 'Done!' : 'Tap me'} · 🔥 ${streak}</div>
+        <div class="habit-streak">${done ? 'Done!' : (freeze ? 'Frozen ❄️' : 'Tap me')} · 🔥 ${streak}</div>
+        ${freezeLabel}
         <div class="bc-actions" onclick="event.stopPropagation()">
           <button class="small-btn" onclick="openHabitModal('${h.id}')">Edit</button>
+          <button class="small-btn" onclick="openStreakFreezeModal('${h.id}')" title="Protect streak for up to 3 days">❄️ Freeze</button>
           <button class="small-btn" onclick="openRestoreStreakModal('${h.id}')" title="Mark a day you forgot">Fix streak</button>
           <button class="small-btn danger" onclick="deleteHabit('${h.id}')">Delete</button>
         </div>
@@ -6354,7 +6384,7 @@ function renderHabits() {
 }
 
 function calcStreak(habit) {
-  if (!habit.history) return 0;
+  if (!habit.history) habit.history = {};
   let streak = 0;
   let d = new Date();
   d.setHours(12, 0, 0, 0);
@@ -6362,6 +6392,9 @@ function calcStreak(habit) {
     const key = localDateKey(d);
     if (habit.history[key]) {
       streak++;
+      d.setDate(d.getDate() - 1);
+    } else if (isHabitDayFrozen(habit, key)) {
+      // Freeze bridges the gap — streak not broken, day not counted
       d.setDate(d.getDate() - 1);
     } else {
       // Allow "today not done yet" without breaking the streak
@@ -6373,6 +6406,58 @@ function calcStreak(habit) {
     }
   }
   return streak;
+}
+
+/** Protect a habit streak for 1–3 days (e.g. Capoeira masterclass weekend) */
+function openStreakFreezeModal(habitId) {
+  const habit = state.habits.find(h => h.id === habitId);
+  if (!habit) return;
+  const safeName = String(habit.name || 'Habit').replace(/</g, '&lt;');
+  const freeze = habitFreezeStatus(habit);
+  const current = freeze
+    ? `<p style="color:var(--muted);margin-bottom:10px">Already frozen until <strong>${typeof formatShort === 'function' ? formatShort(freeze.until) : freeze.until}</strong>.</p>`
+    : '';
+  openModal(`
+    <h3>Streak freeze ❄️</h3>
+    <p style="color:var(--muted);margin-bottom:10px">Protect <strong>${safeName}</strong> for up to <strong>3 days</strong>. Missed days in that window won't break your streak (they also won't add to it).</p>
+    ${current}
+    <p style="font-weight:700;margin:8px 0 6px">Freeze for…</p>
+    <button type="button" class="btn primary" style="width:100%;margin:4px 0" onclick="applyStreakFreeze('${habitId}',1)">1 day (today)</button>
+    <button type="button" class="btn primary" style="width:100%;margin:4px 0" onclick="applyStreakFreeze('${habitId}',2)">2 days</button>
+    <button type="button" class="btn primary" style="width:100%;margin:4px 0" onclick="applyStreakFreeze('${habitId}',3)">3 days</button>
+    ${freeze ? `<button type="button" class="btn" style="width:100%;margin:10px 0 4px" onclick="clearStreakFreeze('${habitId}')">End freeze now</button>` : ''}
+    <button class="btn" style="margin-top:8px;width:100%" onclick="closeModal()">Cancel</button>
+  `);
+}
+
+function applyStreakFreeze(habitId, days) {
+  const habit = state.habits.find(h => h.id === habitId);
+  if (!habit) return;
+  const n = Math.max(1, Math.min(3, parseInt(days, 10) || 1));
+  const from = new Date();
+  from.setHours(12, 0, 0, 0);
+  const until = new Date(from);
+  until.setDate(from.getDate() + (n - 1));
+  habit.freezeFrom = localDateKey(from);
+  habit.freezeUntil = localDateKey(until);
+  save();
+  closeModal();
+  renderHabits();
+  renderTodayHabits();
+  const untilLabel = typeof formatShort === 'function' ? formatShort(habit.freezeUntil) : habit.freezeUntil;
+  toast(`❄️ Streak frozen until ${untilLabel} · 🔥 ${calcStreak(habit)} safe`);
+}
+
+function clearStreakFreeze(habitId) {
+  const habit = state.habits.find(h => h.id === habitId);
+  if (!habit) return;
+  delete habit.freezeFrom;
+  delete habit.freezeUntil;
+  save();
+  closeModal();
+  renderHabits();
+  renderTodayHabits();
+  toast('Freeze ended');
 }
 
 /** Mark a past day you forgot — restores a broken streak (no star points) */
