@@ -1080,8 +1080,32 @@ body.theme-dark .mentor-banner { background:#2A2A40; }
 .ach-progress { width:100%; height:8px; background:#eee; border-radius:99px; overflow:hidden; margin-top:4px; }
 .ach-progress > i { display:block; height:100%; background:#58CC02; border-radius:99px; }
 .ach-lock { position:absolute; top:8px; right:10px; font-size:0.95rem; }
+.ach-card .win-new-dot {
+  position: absolute; top: 8px; left: 10px;
+  width: 12px; height: 12px; background: #E74C3C;
+  border-radius: 50%; border: 2px solid #fff;
+  box-shadow: 0 0 0 2px rgba(231,76,60,0.25);
+}
+.ach-card.new-win { border-color: #E74C3C; box-shadow: 0 0 0 3px rgba(231,76,60,0.15); }
 .ach-summary { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
 .ach-summary .pill { background:#fff; border-radius:999px; padding:8px 14px; font-weight:700; font-size:0.9rem; box-shadow:var(--shadow); }
+.busy-day-banner {
+  background: linear-gradient(135deg, #FFF3E0, #FFE0B2);
+  border: 2px solid #FB8C00; border-radius: 14px;
+  padding: 12px 14px; margin-bottom: 14px;
+  font-weight: 700; color: #E65100;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.busy-day-banner .btn { margin: 0; padding: 8px 12px; font-size: 0.85rem; }
+body.busy-day .habit-card:not(.done-today) { opacity: 0.75; }
+body.busy-day #today-habits::before {
+  content: "Habits are optional today — be kind to yourself 💛";
+  display: block; grid-column: 1 / -1;
+  font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; font-weight: 600;
+}
+.soft-landing {
+  font-size: 0.8rem; color: #E65100; font-weight: 700; margin-top: 4px;
+}
 .avatar.locked-avatar, .font-choice button.locked-choice, .theme-choice button.locked-choice { opacity:0.45; position:relative; }
 .avatar.locked-avatar::after { content:'🔒'; position:absolute; bottom:2px; right:2px; font-size:0.7rem; }
 /* Zoom directory */
@@ -2339,6 +2363,10 @@ body.theme-highcontrast .nav-btn.active {
       <section id="tab-today" class="tab active">
         <div id="focus-banner" class="focus-banner hidden">🎯 Focus mode: one thing at a time. Finish the top mission first.</div>
         <div id="today-date" class="date-label"></div>
+        <div id="busy-day-banner" class="busy-day-banner hidden"></div>
+        <div style="margin-bottom:12px">
+          <button type="button" class="btn" id="busy-day-btn" onclick="toggleBusyDay()" style="background:#FFE0B2;color:#E65100;padding:10px 14px;font-size:0.9rem">🛡️ Busy day shield</button>
+        </div>
 
         <h2 class="section-title">Action Steps ✅</h2>
         <div id="today-tasks" class="card-list"></div>
@@ -2404,7 +2432,7 @@ body.theme-highcontrast .nav-btn.active {
         <button class="btn add-btn" style="background:#A78BFA;margin-bottom:18px" onclick="openGoalModal('long')">+ Long-term goal</button>
 
         <h3 class="goal-term-title" style="color:var(--success-2);margin-top:8px">🏆 Accomplished goals</h3>
-        <p class="hint">Checked-off goals live here</p>
+        <p class="hint">Finished goals + their reviews live here</p>
         <div id="goals-done" class="card-list"></div>
       </section>
 
@@ -2492,7 +2520,7 @@ body.theme-highcontrast .nav-btn.active {
   <script>
 
 // ========== SBL Plan App ==========
-const APP_VERSION = '2026-12-14a';
+const APP_VERSION = '2026-12-15b';
 const STORAGE_KEY = 'sbl_plan_data_v1';
 
 /* Firebase optional — leave empty for this-device accounts */
@@ -2832,6 +2860,8 @@ let state = {
   unlockedThemes: ['sunshine'],
   reflectionSaveCount: 0,
   unseenWins: false,
+  unseenWinIds: [],
+  busyDayDate: null,
   lastActive: null,
   sessionCheckCount: 0
 };
@@ -2918,6 +2948,19 @@ function goalCardHTML(g, inDonePocket) {
        </ul>` : '';
   const whyHtml = why ? `<div class="card-meta" style="margin-top:6px"><strong>Why:</strong> ${String(why).replace(/</g,'&lt;')}</div>` : '';
   const termLabel = { short: 'Short', medium: 'Medium', long: 'Long' }[g.term || 'short'] || '';
+  const ref = g.reflection || null;
+  const refHtml = ref
+    ? `<div class="card-meta" style="margin-top:8px;padding:8px;background:rgba(88,204,2,0.08);border-radius:10px">
+         <strong>🎯 Review</strong>
+         ${ref.feel ? `<div style="margin-top:4px"><em>Felt:</em> ${String(ref.feel).replace(/</g,'&lt;')}</div>` : ''}
+         ${ref.helped ? `<div><em>Helped:</em> ${String(ref.helped).replace(/</g,'&lt;')}</div>` : ''}
+         ${ref.learned ? `<div><em>Learned:</em> ${String(ref.learned).replace(/</g,'&lt;')}</div>` : ''}
+         ${ref.next ? `<div><em>Next:</em> ${String(ref.next).replace(/</g,'&lt;')}</div>` : ''}
+       </div>`
+    : '';
+  const reflectBtn = inDonePocket
+    ? `<button class="small-btn" onclick="openGoalReviewModal('${g.id}')">${ref ? 'Edit review' : 'Write review'}</button>`
+    : '';
   return `
   <div class="goal-card ${g.done ? 'done' : ''}">
     <div class="checkbox ${g.done ? 'checked' : ''}" onclick="toggleGoal('${g.id}')">${g.done ? '✓' : ''}</div>
@@ -2926,10 +2969,11 @@ function goalCardHTML(g, inDonePocket) {
       ${inDonePocket && termLabel ? `<div class="card-meta">${termLabel}-term</div>` : ''}
       ${g.byWhen ? `<div class="card-meta">By ${formatShort(g.byWhen)}</div>` : ''}
       ${g.doneAt ? `<div class="card-meta">Done ${formatShort(g.doneAt)}</div>` : ''}
-      ${whyHtml}${howHtml}
+      ${whyHtml}${howHtml}${refHtml}
     </div>
     <div style="display:flex;flex-direction:column;gap:6px">
       <button class="small-btn" onclick="openGoalModal('${g.term || 'short'}', '${g.id}')">Edit</button>
+      ${reflectBtn}
       <button class="small-btn danger" onclick="deleteGoal('${g.id}')">Delete</button>
     </div>
   </div>`;
@@ -3008,18 +3052,66 @@ function toggleGoal(id) {
     if (!confirm('Move this goal back to active?')) return;
     g.done = false;
     delete g.doneAt;
+    // Keep reflection history if they reopen it
     addPoints(-10);
     toast('Goal moved back to active');
-  } else {
+    save();
+    renderGoals();
+    if (typeof checkAchievements === 'function') checkAchievements();
+    return;
+  }
+  // Like books/inquiries: write a short review to mark it accomplished
+  if (!confirm('Finished this goal?\n\nNext you will write a short reflection.')) return;
+  openGoalReviewModal(id);
+}
+
+/** Goal completion review — same idea as book/inquiry reviews */
+function openGoalReviewModal(id) {
+  const g = (state.goals || []).find(x => x.id === id);
+  if (!g) return;
+  const r = g.reflection || {};
+  openModal(`
+    <h3>🎯 Goal reflection</h3>
+    <p style="font-weight:700;margin-bottom:10px">${String(g.text || '').replace(/</g,'&lt;')}</p>
+    <label>How does it feel to have finished this?</label>
+    <textarea id="gr-feel" placeholder="Proud, relieved, excited…">${String(r.feel || '').replace(/</g,'&lt;')}</textarea>
+    <label>What helped you get there?</label>
+    <textarea id="gr-helped" placeholder="People, habits, tiny steps…">${String(r.helped || '').replace(/</g,'&lt;')}</textarea>
+    <label>What did you learn?</label>
+    <textarea id="gr-learned" placeholder="Something you take with you…">${String(r.learned || '').replace(/</g,'&lt;')}</textarea>
+    <label>What's next? (optional)</label>
+    <textarea id="gr-next" placeholder="A new focus or goal…">${String(r.next || '').replace(/</g,'&lt;')}</textarea>
+    <button class="btn primary" onclick="saveGoalReview('${id}')">Save reflection ✓</button>
+  `);
+}
+
+function saveGoalReview(id) {
+  const g = (state.goals || []).find(x => x.id === id);
+  if (!g) return;
+  const wasDone = !!g.done;
+  g.reflection = {
+    feel: ((document.getElementById('gr-feel') || {}).value || '').trim(),
+    helped: ((document.getElementById('gr-helped') || {}).value || '').trim(),
+    learned: ((document.getElementById('gr-learned') || {}).value || '').trim(),
+    next: ((document.getElementById('gr-next') || {}).value || '').trim(),
+    at: todayStr()
+  };
+  if (!wasDone) {
     g.done = true;
     g.doneAt = todayStr();
     addPoints(10);
     showConfetti();
-    toast('+10 stars — moved to Accomplished! 🏆');
   }
   save();
+  closeModal();
   renderGoals();
   if (typeof checkAchievements === 'function') checkAchievements();
+  toast(wasDone ? 'Reflection updated 🪞' : '+10 stars — goal reviewed! 🏆');
+}
+
+// Edit reflection on an already-accomplished goal
+function openGoalReflectionModal(goalId) {
+  openGoalReviewModal(goalId);
 }
 
 function deleteGoal(id) {
@@ -4238,7 +4330,40 @@ function isAvatarUnlocked(a) {
 }
 function isAvatarBgUnlocked(id) {
   ensureUnlockDefaults();
-  return state.unlockedAvatarBgs.includes(id);
+  if (!id) return false;
+  // Only free + explicitly unlocked — never treat unknown ids as open
+  if (FREE_AVATAR_BGS.includes(id)) return true;
+  return Array.isArray(state.unlockedAvatarBgs) && state.unlockedAvatarBgs.includes(id);
+}
+
+/** Strip any background colors that weren't earned via Wins (fixes "everything unlocked") */
+function sanitizeAvatarBgUnlocks() {
+  ensureUnlockDefaults();
+  const allowed = new Set(FREE_AVATAR_BGS.slice());
+  (state.unlockedAchievements || []).forEach(id => {
+    const a = ACHIEVEMENTS.find(x => x.id === id);
+    if (!a || !a.reward) return;
+    if (a.reward.type === 'avatarBg' && a.reward.value) allowed.add(a.reward.value);
+    if (a.reward.type === 'avatarBgs' && Array.isArray(a.reward.value)) {
+      a.reward.value.forEach(c => allowed.add(c));
+    }
+  });
+  // Also allow colors from currently met achievements (even if list was stale)
+  ACHIEVEMENTS.forEach(a => {
+    if (!a.reward) return;
+    let p = 0;
+    try { p = a.progress(); } catch (e) { p = 0; }
+    if (p < a.target) return;
+    if (a.reward.type === 'avatarBg' && a.reward.value) allowed.add(a.reward.value);
+    if (a.reward.type === 'avatarBgs' && Array.isArray(a.reward.value)) {
+      a.reward.value.forEach(c => allowed.add(c));
+    }
+  });
+  state.unlockedAvatarBgs = Array.from(allowed);
+  const user = state.users && state.currentUser ? state.users[state.currentUser] : null;
+  if (user && user.avatarBg && !allowed.has(user.avatarBg)) {
+    user.avatarBg = 'gray';
+  }
 }
 function isFontUnlocked(f) {
   ensureUnlockDefaults();
@@ -4260,7 +4385,8 @@ function applyAchievementReward(reward) {
 }
 function updateWinsDot() {
   const dot = document.getElementById('wins-dot');
-  if (dot) dot.classList.toggle('on', !!state.unseenWins);
+  const hasUnseen = !!(state.unseenWins || (state.unseenWinIds && state.unseenWinIds.length));
+  if (dot) dot.classList.toggle('on', hasUnseen);
 }
 /** Rebuild unlocks from real progress only — drops old easy unlocks you didn't earn under current rules */
 function rebuildUnlocksFromProgress() {
@@ -4308,7 +4434,10 @@ function checkAchievements(silent) {
   // One-time (per app version) resync so old easy unlocks get re-locked
   if (state.unlocksResyncedAt !== APP_VERSION) {
     rebuildUnlocksFromProgress();
+    sanitizeAvatarBgUnlocks();
     save();
+  } else if (typeof sanitizeAvatarBgUnlocks === 'function') {
+    sanitizeAvatarBgUnlocks();
   }
   const newly = [];
   ACHIEVEMENTS.forEach(a => {
@@ -4323,6 +4452,10 @@ function checkAchievements(silent) {
   });
   if (newly.length) {
     state.unseenWins = true;
+    if (!Array.isArray(state.unseenWinIds)) state.unseenWinIds = [];
+    newly.forEach(a => {
+      if (!state.unseenWinIds.includes(a.id)) state.unseenWinIds.push(a.id);
+    });
     save();
     try { if (typeof firebaseReady !== 'undefined' && firebaseReady && auth && auth.currentUser) cloudSaveUserData(); } catch (e) {}
     if (!silent) {
@@ -4338,6 +4471,7 @@ function checkAchievements(silent) {
 function renderAchievementsTab(skipRecheck) {
   ensureUnlockDefaults();
   if (!skipRecheck) checkAchievements(true);
+  if (!Array.isArray(state.unseenWinIds)) state.unseenWinIds = [];
   const sum = document.getElementById('achievements-summary');
   const list = document.getElementById('achievements-list');
   if (!list) return;
@@ -4352,16 +4486,18 @@ function renderAchievementsTab(skipRecheck) {
   }
   list.innerHTML = ACHIEVEMENTS.map(a => {
     const done = state.unlockedAchievements.includes(a.id);
+    const isNew = done && state.unseenWinIds.includes(a.id);
     let p = 0;
     try { p = a.progress(); } catch (e) { p = 0; }
     const pct = Math.min(100, Math.round((p / a.target) * 100));
     const rewardTxt = a.reward ? a.reward.label : '';
-    return `<div class="ach-card ${done ? 'unlocked' : 'locked'}">
+    return `<div class="ach-card ${done ? 'unlocked' : 'locked'} ${isNew ? 'new-win' : ''}" data-win-id="${a.id}">
+      ${isNew ? '<span class="win-new-dot" title="New unlock!"></span>' : ''}
       ${done ? '' : '<span class="ach-lock">🔒</span>'}
       <div class="ach-emoji">${a.emoji}</div>
       <div class="ach-title">${a.title}</div>
       <div class="ach-desc">${a.desc}</div>
-      ${done ? '<div class="ach-desc" style="color:#58A700;font-weight:700">Unlocked!</div>' : `<div class="ach-progress"><i style="width:${pct}%"></i></div><div class="ach-desc">${p}/${a.target}</div>`}
+      ${done ? '<div class="ach-desc" style="color:#58A700;font-weight:700">' + (isNew ? '✨ New unlock!' : 'Unlocked!') + '</div>' : `<div class="ach-progress"><i style="width:${pct}%"></i></div><div class="ach-desc">${p}/${a.target}</div>`}
       <div class="ach-reward">${done ? '✓ ' : '🎁 '}${rewardTxt}</div>
     </div>`;
   }).join('');
@@ -5116,6 +5252,8 @@ async function cloudSaveUserData(force) {
     reflectionSaveCount: state.reflectionSaveCount || 0,
     reflectionLog: state.reflectionLog || [],
     unseenWins: !!state.unseenWins,
+    unseenWinIds: state.unseenWinIds || [],
+    busyDayDate: state.busyDayDate || null,
     sessionCheckCount: state.sessionCheckCount || 0,
     updatedAt: new Date().toISOString(),
     richness: plannerRichness(state)
@@ -5223,6 +5361,8 @@ function applyCloudDocToState(data, email) {
   if (typeof data.reflectionSaveCount === 'number') state.reflectionSaveCount = data.reflectionSaveCount;
   if (Array.isArray(data.reflectionLog)) state.reflectionLog = data.reflectionLog;
   if (typeof data.unseenWins === 'boolean') state.unseenWins = data.unseenWins;
+  if (Array.isArray(data.unseenWinIds)) state.unseenWinIds = data.unseenWinIds;
+  if (data.busyDayDate !== undefined) state.busyDayDate = data.busyDayDate;
   if (typeof data.sessionCheckCount === 'number') {
     state.sessionCheckCount = Math.max(state.sessionCheckCount || 0, data.sessionCheckCount);
   }
@@ -5472,10 +5612,18 @@ function switchTab(tab) {
   const navBtn = document.querySelector(`.nav-btn[data-tab="${tab}"]`);
   if (navBtn) navBtn.classList.add('active');
   if (tab === 'achievements') {
-    state.unseenWins = false;
-    if (typeof updateWinsDot === 'function') updateWinsDot();
-    save();
     if (typeof renderAchievementsTab === 'function') renderAchievementsTab();
+    // Clear nav dot after showing per-win red dots (user has seen them)
+    setTimeout(() => {
+      state.unseenWins = false;
+      state.unseenWinIds = [];
+      if (typeof updateWinsDot === 'function') updateWinsDot();
+      save();
+      // Soft-remove "new" styling after a moment so they notice first
+      setTimeout(() => {
+        try { if (typeof renderAchievementsTab === 'function') renderAchievementsTab(true); } catch (e) {}
+      }, 2500);
+    }, 600);
   }
   if (tab === 'zoom' && typeof renderZoomDirectory === 'function') {
     renderZoomDirectory(document.getElementById('zoom-search')?.value || '');
@@ -5525,22 +5673,26 @@ function renderHeader() {
 // ---------- Change Avatar anytime (emoji + color mix & match) ----------
 function openAvatarModal() {
   if (typeof ensureUnlockDefaults === 'function') ensureUnlockDefaults();
+  if (typeof sanitizeAvatarBgUnlocks === 'function') sanitizeAvatarBgUnlocks();
   const user = state.users[state.currentUser] || {};
   const current = user.avatar || '🦊';
-  const currentBg = user.avatarBg || 'gray';
+  let currentBg = user.avatarBg || 'gray';
+  if (!isAvatarBgUnlocked(currentBg)) currentBg = 'gray';
   const list = (typeof ALL_AVATARS !== 'undefined') ? ALL_AVATARS : ['🦊','🐼','🦄','🐱','🐶','🦁','🐸','🐰','🐨','🐯','🐵','🐮','🐷','🦋','🐢','🐙','🦖','🐝','🦉','🐧','🐬','🦕','🌟','🚀','🌈','🐲','🎮','🎨','⚡','🏆','🌸','🍀','🎯','📚','🧩','🎈'];
-  const previewBg = avatarBgColorById(currentBg);
+  const previewBg = avatarBgColorById(isAvatarBgUnlocked(currentBg) ? currentBg : 'gray');
   const options = list.map(a => {
-    const locked = typeof isAvatarUnlocked === 'function' && !isAvatarUnlocked(a);
-    return `<span class="avatar ${a === current ? 'selected' : ''} ${locked ? 'locked-avatar' : ''}" data-avatar="${a}" data-locked="${locked ? '1' : '0'}" onclick="selectAvatar(this)" style="background:${locked ? '#E0E0E0' : previewBg}">${a}</span>`;
+    const locked = !isAvatarUnlocked(a);
+    return `<span class="avatar ${a === current ? 'selected' : ''} ${locked ? 'locked-avatar' : ''}" data-avatar="${a}" data-locked="${locked ? '1' : '0'}" onclick="selectAvatar(this)" style="background:${locked ? '#E0E0E0' : previewBg};${locked ? 'pointer-events:none;' : ''}">${a}</span>`;
   }).join('');
+  const unlockedCount = (state.unlockedAvatarBgs || []).length;
   const colorOpts = (ALL_AVATAR_BGS || []).map(c => {
-    const locked = typeof isAvatarBgUnlocked === 'function' && !isAvatarBgUnlocked(c.id);
-    return `<button type="button" class="emoji-pick ${c.id === currentBg ? 'on' : ''} ${locked ? 'locked-choice' : ''}" data-bg="${c.id}" data-locked="${locked ? '1' : '0'}" onclick="selectAvatarBg(this)" title="${locked ? 'Locked — unlock in Wins' : c.label}" style="background:${c.color};border:3px solid ${c.id === currentBg ? 'var(--primary)' : (locked ? '#bbb' : 'transparent')};opacity:${locked ? '0.45' : '1'};position:relative">${locked ? '🔒' : ''}</button>`;
+    const locked = !isAvatarBgUnlocked(c.id);
+    return `<button type="button" class="emoji-pick ${c.id === currentBg && !locked ? 'on' : ''} ${locked ? 'locked-choice' : ''}" data-bg="${c.id}" data-locked="${locked ? '1' : '0'}" onclick="selectAvatarBg(this)" title="${locked ? 'Locked — unlock in Wins' : c.label}" style="background:${c.color};border:3px solid ${c.id === currentBg && !locked ? 'var(--primary)' : (locked ? '#bbb' : 'transparent')};opacity:${locked ? '0.4' : '1'};position:relative;${locked ? 'pointer-events:none;cursor:not-allowed;' : 'cursor:pointer;'}">${locked ? '🔒' : ''}</button>`;
   }).join('');
   openModal(`
     <h3>Change Your Avatar ✨</h3>
-    <p style="color:var(--muted);margin-bottom:10px">Unlock avatars <strong>and</strong> colors in Wins — mix &amp; match any combo!</p>
+    <p style="color:var(--muted);margin-bottom:10px">Only <strong>gray</strong> is free. Unlock more colors in Wins 🏆 — mix &amp; match!</p>
+    <p style="font-size:0.85rem;color:var(--muted);margin-bottom:8px">${unlockedCount} color${unlockedCount === 1 ? '' : 's'} unlocked</p>
     <p style="font-weight:700;margin:8px 0 6px">Avatar</p>
     <div class="avatars" id="avatar-pick-grid" style="justify-content:center">${options}</div>
     <p style="font-weight:700;margin:14px 0 6px">Background color</p>
@@ -5549,17 +5701,22 @@ function openAvatarModal() {
   `);
 }
 function selectAvatar(el) {
-  if (el.dataset.locked === '1') { toast('🔒 Unlock this avatar in Wins!'); return; }
+  if (!el || el.dataset.locked === '1' || !isAvatarUnlocked(el.dataset.avatar)) {
+    toast('🔒 Unlock this avatar in Wins!');
+    return;
+  }
   document.querySelectorAll('#modal-content .avatar').forEach(a => a.classList.remove('selected'));
   el.classList.add('selected');
-  // live-preview: apply current color pick onto selected avatars
-  const bgBtn = document.querySelector('#modal-content [data-bg].on') || document.querySelector('#modal-content [data-bg]:not([data-locked="1"])');
-  const bgId = bgBtn ? bgBtn.dataset.bg : 'gray';
+  const bgBtn = document.querySelector('#modal-content [data-bg].on') || document.querySelector('#modal-content [data-bg][data-locked="0"]');
+  const bgId = bgBtn && isAvatarBgUnlocked(bgBtn.dataset.bg) ? bgBtn.dataset.bg : 'gray';
   const color = avatarBgColorById(bgId);
   document.querySelectorAll('#modal-content .avatar:not(.locked-avatar)').forEach(a => { a.style.background = color; });
 }
 function selectAvatarBg(el) {
-  if (el.dataset.locked === '1') { toast('🔒 Unlock this color in Wins!'); return; }
+  if (!el || el.dataset.locked === '1' || !isAvatarBgUnlocked(el.dataset.bg)) {
+    toast('🔒 Unlock this color in Wins!');
+    return;
+  }
   document.querySelectorAll('#modal-content [data-bg]').forEach(b => {
     b.classList.remove('on');
     b.style.border = '3px solid transparent';
@@ -5570,15 +5727,15 @@ function selectAvatarBg(el) {
   document.querySelectorAll('#modal-content .avatar:not(.locked-avatar)').forEach(a => { a.style.background = color; });
 }
 function saveAvatar() {
+  sanitizeAvatarBgUnlocks();
   const selected = document.querySelector('#modal-content .avatar.selected');
   const bgEl = document.querySelector('#modal-content [data-bg].on');
   if (!selected) { toast('Pick an unlocked avatar'); return; }
-  if (selected.dataset.locked === '1' || (typeof isAvatarUnlocked === 'function' && !isAvatarUnlocked(selected.dataset.avatar))) {
+  if (selected.dataset.locked === '1' || !isAvatarUnlocked(selected.dataset.avatar)) {
     toast('🔒 Unlock this avatar in Wins!'); return;
   }
   const bgId = bgEl ? bgEl.dataset.bg : 'gray';
-  if (bgEl && bgEl.dataset.locked === '1') { toast('🔒 Unlock this color in Wins!'); return; }
-  if (typeof isAvatarBgUnlocked === 'function' && !isAvatarBgUnlocked(bgId)) {
+  if (!isAvatarBgUnlocked(bgId)) {
     toast('🔒 Unlock this color in Wins!'); return;
   }
   const user = state.users[state.currentUser];
@@ -5792,14 +5949,12 @@ function inquiryProgressPct(i) {
   return 0;
 }
 function inquiryTileHTML(i) {
-  const pct = inquiryProgressPct(i);
+  const until = i.until ? `Until Fri ${formatDMY(i.until)}` : 'In progress';
   return `<div class="habit-card inquiry-card" style="border-top:4px solid #AB47BC">
     <div class="habit-emoji bc-emoji">🔍</div>
     <div class="habit-name bc-name">${i.topic.replace(/</g,'&lt;')}</div>
-    <div class="habit-streak bc-meta">Until Fri ${formatDMY(i.until)} · ${pct}%</div>
-    <div class="progress-bar-wrap"><i style="width:${pct}%;background:#AB47BC"></i></div>
+    <div class="habit-streak bc-meta">${until}</div>
     <div class="bc-actions" onclick="event.stopPropagation()">
-      <button class="small-btn" onclick="openInquiryProgress('${i.id}')">Progress</button>
       ${i.link ? `<a class="small-btn" style="background:#F3E5F5;color:#6A1B9A;text-decoration:none" href="${i.link}" target="_blank" rel="noopener">Link</a>` : ''}
       <button class="small-btn" onclick="markInquiryDone('${i.id}')">Done ✓</button>
       <button class="small-btn danger" onclick="deleteInquiry('${i.id}')">Delete</button>
@@ -6139,11 +6294,51 @@ function renderWeeklyFocus() {
 }
 
 
+function isBusyDayActive() {
+  return state.busyDayDate === todayStr();
+}
+
+function toggleBusyDay() {
+  if (isBusyDayActive()) {
+    state.busyDayDate = null;
+    toast('Busy day shield off — normal day mode');
+  } else {
+    state.busyDayDate = todayStr();
+    toast('🛡️ Busy day on — habits are optional, be kind to yourself');
+  }
+  save();
+  renderToday();
+  renderTodayHabits();
+}
+
+function updateBusyDayUI() {
+  const active = isBusyDayActive();
+  document.body.classList.toggle('busy-day', active);
+  const banner = document.getElementById('busy-day-banner');
+  const btn = document.getElementById('busy-day-btn');
+  if (banner) {
+    if (active) {
+      banner.classList.remove('hidden');
+      banner.innerHTML = `<span>🛡️ Busy day shield is on — no pressure today</span>
+        <button type="button" class="btn" onclick="toggleBusyDay()" style="background:#fff;color:#E65100">Turn off</button>`;
+    } else {
+      banner.classList.add('hidden');
+      banner.innerHTML = '';
+    }
+  }
+  if (btn) {
+    btn.textContent = active ? '🛡️ Busy day · ON' : '🛡️ Busy day shield';
+    btn.style.background = active ? '#FB8C00' : '#FFE0B2';
+    btn.style.color = active ? '#fff' : '#E65100';
+  }
+}
+
 function renderToday() {
   const t = todayStr();
   document.getElementById('today-date').textContent = formatDate(t);
   const abToday = document.getElementById('today-ab-label');
   if (abToday) abToday.textContent = currentABLabel(t);
+  updateBusyDayUI();
 
   const list = document.getElementById('today-tasks');
   const tasks = getTodayTasks();
@@ -6323,26 +6518,32 @@ function habitFreezeStatus(habit) {
 function renderTodayHabits() {
   const grid = document.getElementById('today-habits');
   const t = todayStr();
+  if (!grid) return;
 
   if (state.habits.length === 0) {
     grid.innerHTML = `<div class="empty"><div class="emoji">🔥</div>No habits yet</div>`;
     return;
   }
 
+  const busy = isBusyDayActive();
   grid.innerHTML = state.habits.map(h => {
     const done = h.history && h.history[t];
     const streak = calcStreak(h);
     const freeze = habitFreezeStatus(h);
+    const paused = h.pausedStreak && h.pausedStreak > streak;
     const safeName = String(h.name || '').replace(/</g,'&lt;');
     const safeEmoji = String(h.emoji || '✅').replace(/</g,'&lt;');
     const freezeLabel = freeze
       ? ` · ❄️ until ${typeof formatShort === 'function' ? formatShort(freeze.until) : freeze.until}`
       : '';
+    const soft = paused ? `<div class="soft-landing">Paused at 🔥 ${h.pausedStreak}</div>` : '';
+    const status = done ? 'Done!' : (freeze ? 'Frozen' : (busy ? 'Optional' : 'Tap me'));
     return `
       <div class="habit-card ${done ? 'done-today' : ''}" onclick="toggleHabit('${h.id}')">
         <div class="habit-emoji">${safeEmoji}</div>
         <div class="habit-name">${safeName}</div>
-        <div class="habit-streak">${done ? 'Done!' : (freeze ? 'Frozen' : 'Tap me')} · 🔥 ${streak}${freezeLabel}</div>
+        <div class="habit-streak">${status} · 🔥 ${streak}${freezeLabel}</div>
+        ${soft}
       </div>
     `;
   }).join('');
@@ -6361,17 +6562,21 @@ function renderHabits() {
     const streak = calcStreak(h);
     const done = h.history && h.history[t];
     const freeze = habitFreezeStatus(h);
+    const paused = h.pausedStreak && h.pausedStreak > streak;
     const safeName = String(h.name || '').replace(/</g,'&lt;');
     const safeEmoji = String(h.emoji || '✅').replace(/</g,'&lt;');
     const freezeLabel = freeze
       ? `<div class="card-meta" style="margin-top:4px">❄️ Frozen until ${typeof formatShort === 'function' ? formatShort(freeze.until) : freeze.until}</div>`
+      : '';
+    const soft = paused
+      ? `<div class="soft-landing">Streak paused at 🔥 ${h.pausedStreak} — check in when ready</div>`
       : '';
     return `
       <div class="habit-card ${done ? 'done-today' : ''}" onclick="toggleHabit('${h.id}')">
         <div class="habit-emoji">${safeEmoji}</div>
         <div class="habit-name">${safeName}</div>
         <div class="habit-streak">${done ? 'Done!' : (freeze ? 'Frozen ❄️' : 'Tap me')} · 🔥 ${streak}</div>
-        ${freezeLabel}
+        ${freezeLabel}${soft}
         <div class="bc-actions" onclick="event.stopPropagation()">
           <button class="small-btn" onclick="openHabitModal('${h.id}')">Edit</button>
           <button class="small-btn" onclick="openStreakFreezeModal('${h.id}')" title="Protect streak for up to 3 days">❄️ Freeze</button>
@@ -6515,6 +6720,19 @@ function restoreHabitDay(habitId, dateKey) {
   toast('Day restored · streak is now 🔥 ' + streak);
 }
 
+function celebrateStreakMilestones(habit, streak) {
+  if (!habit.milestonesCelebrated) habit.milestonesCelebrated = [];
+  const marks = [7, 14, 30, 45, 60];
+  marks.forEach(m => {
+    if (streak >= m && !habit.milestonesCelebrated.includes(m)) {
+      habit.milestonesCelebrated.push(m);
+      showConfetti();
+      setTimeout(() => showConfetti(), 200);
+      setTimeout(() => toast(`🔥 ${m}-day streak on ${habit.name || 'habit'}! Amazing!`), 100);
+    }
+  });
+}
+
 function toggleHabit(id) {
   const habit = state.habits.find(h => h.id === id);
   if (!habit) return;
@@ -6522,30 +6740,49 @@ function toggleHabit(id) {
   const t = todayStr();
   if (habit.history[t]) {
     if (!confirm('Uncheck this habit for today?')) return;
+    const before = calcStreak(habit);
     delete habit.history[t];
     addPoints(-3);
+    const after = calcStreak(habit);
+    // Soft landing: don't shame a long streak into zero
+    if (before >= 3 && after < before) {
+      habit.pausedStreak = Math.max(habit.pausedStreak || 0, before);
+      toast(`Streak paused at 🔥 ${habit.pausedStreak} — you're not starting from zero`);
+    } else {
+      toast('Habit unchecked');
+    }
     save();
     renderTodayHabits();
     renderHabits();
-    toast('Habit unchecked');
   } else {
     habit.history[t] = true;
     addPoints(3);
+    const streak = calcStreak(habit);
+    if (habit.pausedStreak && streak > 0) {
+      toast(`Welcome back! You had 🔥 ${habit.pausedStreak} — now 🔥 ${streak}`);
+      delete habit.pausedStreak;
+    } else {
+      toastWithUndo('+3 stars for habit! 🔥', () => {
+        const h = state.habits.find(x => x.id === id);
+        if (h && h.history && h.history[t]) {
+          const b = calcStreak(h);
+          delete h.history[t];
+          addPoints(-3);
+          const a = calcStreak(h);
+          if (b >= 3 && a < b) h.pausedStreak = Math.max(h.pausedStreak || 0, b);
+          save();
+          renderTodayHabits();
+          renderHabits();
+          toast('Undone');
+        }
+      });
+    }
     showConfetti();
+    celebrateStreakMilestones(habit, streak);
     save();
     renderTodayHabits();
     renderHabits();
-    toastWithUndo('+3 stars for habit! 🔥', () => {
-      const h = state.habits.find(x => x.id === id);
-      if (h && h.history && h.history[t]) {
-        delete h.history[t];
-        addPoints(-3);
-        save();
-        renderTodayHabits();
-        renderHabits();
-        toast('Undone');
-      }
-    });
+    if (typeof checkAchievements === 'function') checkAchievements();
   }
 }
 
