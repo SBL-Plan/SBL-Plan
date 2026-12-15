@@ -1089,20 +1089,6 @@ body.theme-dark .mentor-banner { background:#2A2A40; }
 .ach-card.new-win { border-color: #E74C3C; box-shadow: 0 0 0 3px rgba(231,76,60,0.15); }
 .ach-summary { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
 .ach-summary .pill { background:#fff; border-radius:999px; padding:8px 14px; font-weight:700; font-size:0.9rem; box-shadow:var(--shadow); }
-.busy-day-banner {
-  background: linear-gradient(135deg, #FFF3E0, #FFE0B2);
-  border: 2px solid #FB8C00; border-radius: 14px;
-  padding: 12px 14px; margin-bottom: 14px;
-  font-weight: 700; color: #E65100;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-}
-.busy-day-banner .btn { margin: 0; padding: 8px 12px; font-size: 0.85rem; }
-body.busy-day .habit-card:not(.done-today) { opacity: 0.75; }
-body.busy-day #today-habits::before {
-  content: "Habits are optional today — be kind to yourself 💛";
-  display: block; grid-column: 1 / -1;
-  font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; font-weight: 600;
-}
 .soft-landing {
   font-size: 0.8rem; color: #E65100; font-weight: 700; margin-top: 4px;
 }
@@ -2363,10 +2349,6 @@ body.theme-highcontrast .nav-btn.active {
       <section id="tab-today" class="tab active">
         <div id="focus-banner" class="focus-banner hidden">🎯 Focus mode: one thing at a time. Finish the top mission first.</div>
         <div id="today-date" class="date-label"></div>
-        <div id="busy-day-banner" class="busy-day-banner hidden"></div>
-        <div style="margin-bottom:12px">
-          <button type="button" class="btn" id="busy-day-btn" onclick="toggleBusyDay()" style="background:#FFE0B2;color:#E65100;padding:10px 14px;font-size:0.9rem">🛡️ Busy day shield</button>
-        </div>
 
         <h2 class="section-title">Action Steps ✅</h2>
         <div id="today-tasks" class="card-list"></div>
@@ -2520,7 +2502,7 @@ body.theme-highcontrast .nav-btn.active {
   <script>
 
 // ========== SBL Plan App ==========
-const APP_VERSION = '2026-12-15b';
+const APP_VERSION = '2026-12-15c';
 const STORAGE_KEY = 'sbl_plan_data_v1';
 
 /* Firebase optional — leave empty for this-device accounts */
@@ -2861,7 +2843,6 @@ let state = {
   reflectionSaveCount: 0,
   unseenWins: false,
   unseenWinIds: [],
-  busyDayDate: null,
   lastActive: null,
   sessionCheckCount: 0
 };
@@ -5253,7 +5234,6 @@ async function cloudSaveUserData(force) {
     reflectionLog: state.reflectionLog || [],
     unseenWins: !!state.unseenWins,
     unseenWinIds: state.unseenWinIds || [],
-    busyDayDate: state.busyDayDate || null,
     sessionCheckCount: state.sessionCheckCount || 0,
     updatedAt: new Date().toISOString(),
     richness: plannerRichness(state)
@@ -5362,7 +5342,6 @@ function applyCloudDocToState(data, email) {
   if (Array.isArray(data.reflectionLog)) state.reflectionLog = data.reflectionLog;
   if (typeof data.unseenWins === 'boolean') state.unseenWins = data.unseenWins;
   if (Array.isArray(data.unseenWinIds)) state.unseenWinIds = data.unseenWinIds;
-  if (data.busyDayDate !== undefined) state.busyDayDate = data.busyDayDate;
   if (typeof data.sessionCheckCount === 'number') {
     state.sessionCheckCount = Math.max(state.sessionCheckCount || 0, data.sessionCheckCount);
   }
@@ -6294,51 +6273,11 @@ function renderWeeklyFocus() {
 }
 
 
-function isBusyDayActive() {
-  return state.busyDayDate === todayStr();
-}
-
-function toggleBusyDay() {
-  if (isBusyDayActive()) {
-    state.busyDayDate = null;
-    toast('Busy day shield off — normal day mode');
-  } else {
-    state.busyDayDate = todayStr();
-    toast('🛡️ Busy day on — habits are optional, be kind to yourself');
-  }
-  save();
-  renderToday();
-  renderTodayHabits();
-}
-
-function updateBusyDayUI() {
-  const active = isBusyDayActive();
-  document.body.classList.toggle('busy-day', active);
-  const banner = document.getElementById('busy-day-banner');
-  const btn = document.getElementById('busy-day-btn');
-  if (banner) {
-    if (active) {
-      banner.classList.remove('hidden');
-      banner.innerHTML = `<span>🛡️ Busy day shield is on — no pressure today</span>
-        <button type="button" class="btn" onclick="toggleBusyDay()" style="background:#fff;color:#E65100">Turn off</button>`;
-    } else {
-      banner.classList.add('hidden');
-      banner.innerHTML = '';
-    }
-  }
-  if (btn) {
-    btn.textContent = active ? '🛡️ Busy day · ON' : '🛡️ Busy day shield';
-    btn.style.background = active ? '#FB8C00' : '#FFE0B2';
-    btn.style.color = active ? '#fff' : '#E65100';
-  }
-}
-
 function renderToday() {
   const t = todayStr();
   document.getElementById('today-date').textContent = formatDate(t);
   const abToday = document.getElementById('today-ab-label');
   if (abToday) abToday.textContent = currentABLabel(t);
-  updateBusyDayUI();
 
   const list = document.getElementById('today-tasks');
   const tasks = getTodayTasks();
@@ -6525,7 +6464,6 @@ function renderTodayHabits() {
     return;
   }
 
-  const busy = isBusyDayActive();
   grid.innerHTML = state.habits.map(h => {
     const done = h.history && h.history[t];
     const streak = calcStreak(h);
@@ -6537,7 +6475,7 @@ function renderTodayHabits() {
       ? ` · ❄️ until ${typeof formatShort === 'function' ? formatShort(freeze.until) : freeze.until}`
       : '';
     const soft = paused ? `<div class="soft-landing">Paused at 🔥 ${h.pausedStreak}</div>` : '';
-    const status = done ? 'Done!' : (freeze ? 'Frozen' : (busy ? 'Optional' : 'Tap me'));
+    const status = done ? 'Done!' : (freeze ? 'Frozen' : 'Tap me');
     return `
       <div class="habit-card ${done ? 'done-today' : ''}" onclick="toggleHabit('${h.id}')">
         <div class="habit-emoji">${safeEmoji}</div>
