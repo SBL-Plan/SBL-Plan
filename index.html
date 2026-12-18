@@ -2502,7 +2502,7 @@ body.theme-highcontrast .nav-btn.active {
   <script>
 
 // ========== SBL Plan App ==========
-const APP_VERSION = '2026-12-15c';
+const APP_VERSION = '2026-12-18a';
 const STORAGE_KEY = 'sbl_plan_data_v1';
 
 /* Firebase optional — leave empty for this-device accounts */
@@ -4312,34 +4312,34 @@ function isAvatarUnlocked(a) {
 function isAvatarBgUnlocked(id) {
   ensureUnlockDefaults();
   if (!id) return false;
-  // Only free + explicitly unlocked — never treat unknown ids as open
   if (FREE_AVATAR_BGS.includes(id)) return true;
+  // Strict: only colors currently in the sanitized list
   return Array.isArray(state.unlockedAvatarBgs) && state.unlockedAvatarBgs.includes(id);
 }
 
-/** Strip any background colors that weren't earned via Wins (fixes "everything unlocked") */
+/**
+ * Rebuild background-color unlocks from LIVE progress only.
+ * Ignores stale local/cloud lists that may have unlocked everything.
+ * Only gray is free; every other color needs its Wins target met right now.
+ */
 function sanitizeAvatarBgUnlocks() {
   ensureUnlockDefaults();
   const allowed = new Set(FREE_AVATAR_BGS.slice());
-  (state.unlockedAchievements || []).forEach(id => {
-    const a = ACHIEVEMENTS.find(x => x.id === id);
-    if (!a || !a.reward) return;
-    if (a.reward.type === 'avatarBg' && a.reward.value) allowed.add(a.reward.value);
-    if (a.reward.type === 'avatarBgs' && Array.isArray(a.reward.value)) {
-      a.reward.value.forEach(c => allowed.add(c));
-    }
-  });
-  // Also allow colors from currently met achievements (even if list was stale)
+  const validIds = new Set((ALL_AVATAR_BGS || []).map(c => c.id));
   ACHIEVEMENTS.forEach(a => {
-    if (!a.reward) return;
+    if (!a || !a.reward) return;
+    if (a.reward.type !== 'avatarBg' && a.reward.type !== 'avatarBgs') return;
     let p = 0;
     try { p = a.progress(); } catch (e) { p = 0; }
-    if (p < a.target) return;
-    if (a.reward.type === 'avatarBg' && a.reward.value) allowed.add(a.reward.value);
+    if (!(p >= a.target)) return;
+    if (a.reward.type === 'avatarBg' && a.reward.value && validIds.has(a.reward.value)) {
+      allowed.add(a.reward.value);
+    }
     if (a.reward.type === 'avatarBgs' && Array.isArray(a.reward.value)) {
-      a.reward.value.forEach(c => allowed.add(c));
+      a.reward.value.forEach(c => { if (validIds.has(c)) allowed.add(c); });
     }
   });
+  // Never keep unknown / leftover ids from old saves
   state.unlockedAvatarBgs = Array.from(allowed);
   const user = state.users && state.currentUser ? state.users[state.currentUser] : null;
   if (user && user.avatarBg && !allowed.has(user.avatarBg)) {
@@ -5334,7 +5334,8 @@ function applyCloudDocToState(data, email) {
   if (data.calVersion) state.calVersion = data.calVersion;
   if (Array.isArray(data.unlockedAchievements)) state.unlockedAchievements = data.unlockedAchievements;
   if (Array.isArray(data.unlockedAvatars)) state.unlockedAvatars = data.unlockedAvatars;
-  if (Array.isArray(data.unlockedAvatarBgs)) state.unlockedAvatarBgs = data.unlockedAvatarBgs;
+  // Do NOT trust cloud unlockedAvatarBgs — always recalculate from live progress
+  // (old saves sometimes stored every color as unlocked)
   if (Array.isArray(data.unlockedFonts)) state.unlockedFonts = data.unlockedFonts;
   if (Array.isArray(data.unlockedThemes)) state.unlockedThemes = data.unlockedThemes;
   if (data.avatarBg && state.users[state.currentUser]) state.users[state.currentUser].avatarBg = data.avatarBg;
@@ -6434,26 +6435,6 @@ function addPoints(n) {
 }
 
 // ---------- Habits ----------
-function isHabitDayFrozen(habit, dateKey) {
-  if (!habit || !dateKey) return false;
-  // Active range freeze: freezeFrom .. freezeUntil (inclusive)
-  if (habit.freezeFrom && habit.freezeUntil) {
-    if (dateKey >= habit.freezeFrom && dateKey <= habit.freezeUntil) return true;
-  }
-  // Per-day freezes (if any)
-  if (Array.isArray(habit.freezeDays) && habit.freezeDays.includes(dateKey)) return true;
-  return false;
-}
-
-function habitFreezeStatus(habit) {
-  const t = todayStr();
-  if (!habit) return null;
-  if (habit.freezeFrom && habit.freezeUntil && t <= habit.freezeUntil) {
-    return { active: true, from: habit.freezeFrom, until: habit.freezeUntil };
-  }
-  return null;
-}
-
 function renderTodayHabits() {
   const grid = document.getElementById('today-habits');
   const t = todayStr();
@@ -6465,22 +6446,22 @@ function renderTodayHabits() {
   }
 
   grid.innerHTML = state.habits.map(h => {
+    // Drop any old freeze data
+    if (h.freezeFrom || h.freezeUntil || h.freezeDays) {
+      delete h.freezeFrom; delete h.freezeUntil; delete h.freezeDays;
+    }
     const done = h.history && h.history[t];
     const streak = calcStreak(h);
-    const freeze = habitFreezeStatus(h);
     const paused = h.pausedStreak && h.pausedStreak > streak;
     const safeName = String(h.name || '').replace(/</g,'&lt;');
     const safeEmoji = String(h.emoji || '✅').replace(/</g,'&lt;');
-    const freezeLabel = freeze
-      ? ` · ❄️ until ${typeof formatShort === 'function' ? formatShort(freeze.until) : freeze.until}`
-      : '';
     const soft = paused ? `<div class="soft-landing">Paused at 🔥 ${h.pausedStreak}</div>` : '';
-    const status = done ? 'Done!' : (freeze ? 'Frozen' : 'Tap me');
+    const status = done ? 'Done!' : 'Tap me';
     return `
       <div class="habit-card ${done ? 'done-today' : ''}" onclick="toggleHabit('${h.id}')">
         <div class="habit-emoji">${safeEmoji}</div>
         <div class="habit-name">${safeName}</div>
-        <div class="habit-streak">${status} · 🔥 ${streak}${freezeLabel}</div>
+        <div class="habit-streak">${status} · 🔥 ${streak}</div>
         ${soft}
       </div>
     `;
@@ -6497,15 +6478,14 @@ function renderHabits() {
 
   const t = todayStr();
   list.innerHTML = state.habits.map(h => {
+    if (h.freezeFrom || h.freezeUntil || h.freezeDays) {
+      delete h.freezeFrom; delete h.freezeUntil; delete h.freezeDays;
+    }
     const streak = calcStreak(h);
     const done = h.history && h.history[t];
-    const freeze = habitFreezeStatus(h);
     const paused = h.pausedStreak && h.pausedStreak > streak;
     const safeName = String(h.name || '').replace(/</g,'&lt;');
     const safeEmoji = String(h.emoji || '✅').replace(/</g,'&lt;');
-    const freezeLabel = freeze
-      ? `<div class="card-meta" style="margin-top:4px">❄️ Frozen until ${typeof formatShort === 'function' ? formatShort(freeze.until) : freeze.until}</div>`
-      : '';
     const soft = paused
       ? `<div class="soft-landing">Streak paused at 🔥 ${h.pausedStreak} — check in when ready</div>`
       : '';
@@ -6513,11 +6493,10 @@ function renderHabits() {
       <div class="habit-card ${done ? 'done-today' : ''}" onclick="toggleHabit('${h.id}')">
         <div class="habit-emoji">${safeEmoji}</div>
         <div class="habit-name">${safeName}</div>
-        <div class="habit-streak">${done ? 'Done!' : (freeze ? 'Frozen ❄️' : 'Tap me')} · 🔥 ${streak}</div>
-        ${freezeLabel}${soft}
+        <div class="habit-streak">${done ? 'Done!' : 'Tap me'} · 🔥 ${streak}</div>
+        ${soft}
         <div class="bc-actions" onclick="event.stopPropagation()">
           <button class="small-btn" onclick="openHabitModal('${h.id}')">Edit</button>
-          <button class="small-btn" onclick="openStreakFreezeModal('${h.id}')" title="Protect streak for up to 3 days">❄️ Freeze</button>
           <button class="small-btn" onclick="openRestoreStreakModal('${h.id}')" title="Mark a day you forgot">Fix streak</button>
           <button class="small-btn danger" onclick="deleteHabit('${h.id}')">Delete</button>
         </div>
@@ -6536,9 +6515,6 @@ function calcStreak(habit) {
     if (habit.history[key]) {
       streak++;
       d.setDate(d.getDate() - 1);
-    } else if (isHabitDayFrozen(habit, key)) {
-      // Freeze bridges the gap — streak not broken, day not counted
-      d.setDate(d.getDate() - 1);
     } else {
       // Allow "today not done yet" without breaking the streak
       if (i === 0) {
@@ -6549,58 +6525,6 @@ function calcStreak(habit) {
     }
   }
   return streak;
-}
-
-/** Protect a habit streak for 1–3 days (e.g. Capoeira masterclass weekend) */
-function openStreakFreezeModal(habitId) {
-  const habit = state.habits.find(h => h.id === habitId);
-  if (!habit) return;
-  const safeName = String(habit.name || 'Habit').replace(/</g, '&lt;');
-  const freeze = habitFreezeStatus(habit);
-  const current = freeze
-    ? `<p style="color:var(--muted);margin-bottom:10px">Already frozen until <strong>${typeof formatShort === 'function' ? formatShort(freeze.until) : freeze.until}</strong>.</p>`
-    : '';
-  openModal(`
-    <h3>Streak freeze ❄️</h3>
-    <p style="color:var(--muted);margin-bottom:10px">Protect <strong>${safeName}</strong> for up to <strong>3 days</strong>. Missed days in that window won't break your streak (they also won't add to it).</p>
-    ${current}
-    <p style="font-weight:700;margin:8px 0 6px">Freeze for…</p>
-    <button type="button" class="btn primary" style="width:100%;margin:4px 0" onclick="applyStreakFreeze('${habitId}',1)">1 day (today)</button>
-    <button type="button" class="btn primary" style="width:100%;margin:4px 0" onclick="applyStreakFreeze('${habitId}',2)">2 days</button>
-    <button type="button" class="btn primary" style="width:100%;margin:4px 0" onclick="applyStreakFreeze('${habitId}',3)">3 days</button>
-    ${freeze ? `<button type="button" class="btn" style="width:100%;margin:10px 0 4px" onclick="clearStreakFreeze('${habitId}')">End freeze now</button>` : ''}
-    <button class="btn" style="margin-top:8px;width:100%" onclick="closeModal()">Cancel</button>
-  `);
-}
-
-function applyStreakFreeze(habitId, days) {
-  const habit = state.habits.find(h => h.id === habitId);
-  if (!habit) return;
-  const n = Math.max(1, Math.min(3, parseInt(days, 10) || 1));
-  const from = new Date();
-  from.setHours(12, 0, 0, 0);
-  const until = new Date(from);
-  until.setDate(from.getDate() + (n - 1));
-  habit.freezeFrom = localDateKey(from);
-  habit.freezeUntil = localDateKey(until);
-  save();
-  closeModal();
-  renderHabits();
-  renderTodayHabits();
-  const untilLabel = typeof formatShort === 'function' ? formatShort(habit.freezeUntil) : habit.freezeUntil;
-  toast(`❄️ Streak frozen until ${untilLabel} · 🔥 ${calcStreak(habit)} safe`);
-}
-
-function clearStreakFreeze(habitId) {
-  const habit = state.habits.find(h => h.id === habitId);
-  if (!habit) return;
-  delete habit.freezeFrom;
-  delete habit.freezeUntil;
-  save();
-  closeModal();
-  renderHabits();
-  renderTodayHabits();
-  toast('Freeze ended');
 }
 
 /** Mark a past day you forgot — restores a broken streak (no star points) */
