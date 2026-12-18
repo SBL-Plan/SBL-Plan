@@ -2502,7 +2502,7 @@ body.theme-highcontrast .nav-btn.active {
   <script>
 
 // ========== SBL Plan App ==========
-const APP_VERSION = '2026-12-18a';
+const APP_VERSION = '2026-12-18c';
 const STORAGE_KEY = 'sbl_plan_data_v1';
 
 /* Firebase optional — leave empty for this-device accounts */
@@ -5943,36 +5943,71 @@ function inquiryTileHTML(i) {
 }
 
 
+let _bookProgressSaveTimer = null;
+
 function openBookProgress(id) {
   const b = (state.books || []).find(x => x.id === id);
   if (!b) return;
   openModal(`
     <h3>📖 Progress · ${(b.title || '').replace(/</g,'&lt;')}</h3>
+    <p style="font-size:0.85rem;color:var(--muted);margin-bottom:10px">Changes save automatically</p>
     <label>Pages read</label>
-    <input type="number" id="book-pages-read" min="0" value="${Number(b.pagesRead)||0}">
+    <input type="number" id="book-pages-read" min="0" value="${Number(b.pagesRead)||0}" oninput="queueBookProgressSave('${id}')" onchange="queueBookProgressSave('${id}', true)">
     <label>Total pages (optional)</label>
-    <input type="number" id="book-pages-total" min="0" value="${Number(b.pagesTotal)||0}">
+    <input type="number" id="book-pages-total" min="0" value="${Number(b.pagesTotal)||0}" oninput="queueBookProgressSave('${id}')" onchange="queueBookProgressSave('${id}', true)">
     <label>Or percent done (0–100)</label>
-    <input type="number" id="book-progress-pct" min="0" max="100" value="${bookProgressPct(b)}">
-    <button class="btn primary" onclick="saveBookProgress('${id}')">Save progress</button>
+    <input type="number" id="book-progress-pct" min="0" max="100" value="${bookProgressPct(b)}" oninput="queueBookProgressSave('${id}')" onchange="queueBookProgressSave('${id}', true)">
+    <p id="book-progress-status" style="font-size:0.85rem;color:var(--muted);margin:8px 0">Saved · ${bookProgressPct(b)}%</p>
+    <button class="btn primary" onclick="saveBookProgress('${id}', true)">Done</button>
   `);
 }
-function saveBookProgress(id) {
+
+function queueBookProgressSave(id, immediate) {
+  if (_bookProgressSaveTimer) clearTimeout(_bookProgressSaveTimer);
+  if (immediate) {
+    saveBookProgress(id, false);
+    return;
+  }
+  _bookProgressSaveTimer = setTimeout(() => saveBookProgress(id, false), 350);
+}
+
+/** Apply modal fields to the book, persist, refresh UI. closeModalAfter = true closes the modal. */
+function saveBookProgress(id, closeModalAfter) {
   const b = (state.books || []).find(x => x.id === id);
   if (!b) return;
-  const read = Math.max(0, parseInt((document.getElementById('book-pages-read') || {}).value, 10) || 0);
-  const total = Math.max(0, parseInt((document.getElementById('book-pages-total') || {}).value, 10) || 0);
-  let pct = Math.min(100, Math.max(0, parseInt((document.getElementById('book-progress-pct') || {}).value, 10) || 0));
+  const readEl = document.getElementById('book-pages-read');
+  const totalEl = document.getElementById('book-pages-total');
+  const pctEl = document.getElementById('book-progress-pct');
+  // If modal closed already, nothing to read
+  if (!readEl && !totalEl && !pctEl) return;
+  const read = Math.max(0, parseInt((readEl || {}).value, 10) || 0);
+  const total = Math.max(0, parseInt((totalEl || {}).value, 10) || 0);
+  let pct = Math.min(100, Math.max(0, parseInt((pctEl || {}).value, 10) || 0));
   b.pagesRead = read;
   b.pagesTotal = total;
-  if (total > 0) pct = Math.min(100, Math.round((read / total) * 100));
+  // Prefer pages when total is set
+  if (total > 0) {
+    pct = Math.min(100, Math.round((read / total) * 100));
+    if (pctEl && document.activeElement !== pctEl) pctEl.value = String(pct);
+  } else if (pctEl && document.activeElement === pctEl) {
+    // user is editing percent directly
+    pct = Math.min(100, Math.max(0, parseInt(pctEl.value, 10) || 0));
+  }
   b.progress = pct;
-  if (pct >= 100) { b.status = 'done'; }
+  if (pct >= 100 && b.status !== 'done') {
+    // Don't force review — leave status active until they hit Done ✓
+  }
   save();
-  closeModal();
-  renderBooksTab();
-  if (typeof checkAchievements === 'function') checkAchievements();
-  toast('Progress saved · ' + pct + '%');
+  // Refresh lists so progress shows without a full page reload
+  try { renderBooksTab(); } catch (e) {}
+  try { if (typeof renderWeeklyFocus === 'function') renderWeeklyFocus(); } catch (e) {}
+  const status = document.getElementById('book-progress-status');
+  if (status) status.textContent = 'Saved · ' + pct + '%';
+  if (closeModalAfter) {
+    closeModal();
+    if (typeof checkAchievements === 'function') checkAchievements();
+    toast('Progress saved · ' + pct + '%');
+  }
 }
 function openInquiryProgress(id) {
   const i = (state.inquiries || []).find(x => x.id === id);
@@ -6114,13 +6149,11 @@ function markBookDone(id) {
 function openBookReviewModal(id) {
   const b = state.books.find(x => x.id === id);
   if (!b) return;
-  const user = state.users[state.currentUser] || {};
-  const reviewer = (user.displayName || '').replace(/"/g,'"');
-  const authorVal = (b.author || '').replace(/"/g,'"');
+  const authorVal = (b.author || '').replace(/"/g,'&quot;');
   openModal(`
     <h3>📖 Book review</h3>
     <label>Title</label>
-    <input type="text" id="br-title" value="${String(b.title||'').replace(/"/g,'"')}">
+    <input type="text" id="br-title" value="${String(b.title||'').replace(/"/g,'&quot;')}">
     <label>Author</label>
     <input type="text" id="br-author" value="${authorVal}">
     <label>Rating</label>
@@ -6144,8 +6177,6 @@ function openBookReviewModal(id) {
       <option value="Yes">Yes</option>
       <option value="No">No</option>
     </select>
-    <label>Your name</label>
-    <input type="text" id="br-name" value="${reviewer}">
     <p style="font-size:0.85rem;color:var(--muted);margin:8px 0">Date: ${formatDMY(todayStr())}</p>
     <button class="btn primary" onclick="saveBookReview('${id}')">Save review ✓</button>
   `);
@@ -6166,7 +6197,6 @@ function saveBookReview(id) {
     setting: document.getElementById('br-setting').value.trim(),
     bestPart: document.getElementById('br-best').value.trim(),
     recommend: document.getElementById('br-recommend').value,
-    reviewer: document.getElementById('br-name').value.trim(),
     writtenAt: todayStr()
   };
   b.status = 'done';
