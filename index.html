@@ -2502,7 +2502,7 @@ body.theme-highcontrast .nav-btn.active {
   <script>
 
 // ========== SBL Plan App ==========
-const APP_VERSION = '2026-12-18c';
+const APP_VERSION = '2026-12-18d';
 const STORAGE_KEY = 'sbl_plan_data_v1';
 
 /* Firebase optional — leave empty for this-device accounts */
@@ -4189,21 +4189,21 @@ const FREE_AVATAR_BGS = ['gray']; // only neutral gray is free — colorful BGs 
 const ACHIEVEMENTS = [
   // --- Early unlocks (avatars + colors + muted themes) ---
   { id: 'first_step', title: 'First step!', emoji: '🎯', desc: 'Complete 1 action step', progress: () => Math.min(1, countDoneTasks()), target: 1, reward: { type: 'avatar', value: '🦊', label: 'Fox avatar' } },
-  { id: 'color_peach', title: 'Peachy start', emoji: '🍑', desc: 'Complete 3 action steps', progress: () => Math.min(3, countDoneTasks()), target: 3, reward: { type: 'avatarBg', value: 'peach', label: 'Peach color' } },
+  { id: 'color_peach', title: 'Peachy start', emoji: '🍑', desc: 'Complete 15 action steps', progress: () => Math.min(15, countDoneTasks()), target: 15, reward: { type: 'avatarBg', value: 'peach', label: 'Peach color' } },
   { id: 'three_steps', title: 'Getting going', emoji: '👟', desc: 'Complete 5 action steps', progress: () => Math.min(5, countDoneTasks()), target: 5, reward: { type: 'avatars', value: ['🐶','🦁','🐸','🐰'], label: 'Pet avatars' } },
   { id: 'habit_day', title: 'Habit hero', emoji: '🔥', desc: 'Check off a habit', progress: () => Math.min(1, countHabitChecks()), target: 1, reward: { type: 'avatar', value: '🦄', label: 'Unicorn avatar' } },
-  { id: 'color_yellow', title: 'Sunny color', emoji: '💛', desc: 'Check habits 5 times', progress: () => Math.min(5, countHabitChecks()), target: 5, reward: { type: 'avatarBgs', value: ['yellow','lemon'], label: 'Yellow + Lemon colors' } },
+  { id: 'color_yellow', title: 'Sunny color', emoji: '💛', desc: 'Check habits 25 times', progress: () => Math.min(25, countHabitChecks()), target: 25, reward: { type: 'avatarBgs', value: ['yellow','lemon'], label: 'Yellow + Lemon colors' } },
   { id: 'habit_5', title: 'Sand trek', emoji: '🏜️', desc: 'Check habits 10 times', progress: () => Math.min(10, countHabitChecks()), target: 10, reward: { type: 'theme', value: 'sand', label: 'Sand theme' } },
   { id: 'habit_10', title: 'Habit builder', emoji: '🧱', desc: 'Check habits 25 times', progress: () => Math.min(25, countHabitChecks()), target: 25, reward: { type: 'avatar', value: '🐱', label: 'Cat avatar' } },
   { id: 'five_steps', title: 'Mono mode', emoji: '◻️', desc: 'Complete 15 action steps', progress: () => Math.min(15, countDoneTasks()), target: 15, reward: { type: 'theme', value: 'mono', label: 'Mono theme' } },
   { id: 'streak_3', title: '3-day streak', emoji: '⚡', desc: 'Get a 3-day habit streak', progress: () => Math.min(3, bestHabitStreak()), target: 3, reward: { type: 'font', value: 'chewy', label: 'Chewy font' } },
-  { id: 'color_mint', title: 'Minty fresh', emoji: '🟢', desc: 'Get a 5-day habit streak', progress: () => Math.min(5, bestHabitStreak()), target: 5, reward: { type: 'avatarBgs', value: ['mint','green','teal'], label: 'Mint + Green + Teal colors' } },
+  { id: 'color_mint', title: 'Minty fresh', emoji: '🟢', desc: 'Get a 14-day habit streak', progress: () => Math.min(14, bestHabitStreak()), target: 14, reward: { type: 'avatarBgs', value: ['mint','green','teal'], label: 'Mint + Green + Teal colors' } },
   { id: 'session_5', title: 'Showed up', emoji: '🎨', desc: 'Check off 8 sessions', progress: () => Math.min(8, countSessionChecks()), target: 8, reward: { type: 'font', value: 'eduqld', label: 'QLD Hand font' } },
   { id: 'fifteen_steps', title: 'Arctic chill', emoji: '❄️', desc: 'Complete 30 action steps', progress: () => Math.min(30, countDoneTasks()), target: 30, reward: { type: 'theme', value: 'arctic', label: 'Arctic theme' } },
   { id: 'reflect_1', title: 'Thoughtful', emoji: '🪞', desc: 'Write 2 reflections', progress: () => Math.min(2, countReflections()), target: 2, reward: { type: 'theme', value: 'highcontrast', label: 'High contrast theme' } },
   { id: 'bookworm', title: 'Bookworm', emoji: '📖', desc: 'Finish a book review', progress: () => Math.min(1, countBookReviews()), target: 1, reward: { type: 'avatar', value: '📚', label: 'Books avatar' } },
   { id: 'curious', title: 'Curious mind', emoji: '🔍', desc: 'Finish an inquiry review', progress: () => Math.min(1, countInquiryReviews()), target: 1, reward: { type: 'avatar', value: '🦉', label: 'Owl avatar' } },
-  { id: 'color_pink', title: 'Pink pack', emoji: '💗', desc: 'Finish 2 book reviews', progress: () => Math.min(2, countBookReviews()), target: 2, reward: { type: 'avatarBgs', value: ['pink','coral','rose','salmon'], label: 'Pink color pack' } },
+  { id: 'color_pink', title: 'Pink pack', emoji: '💗', desc: 'Finish 4 book reviews', progress: () => Math.min(4, countBookReviews()), target: 4, reward: { type: 'avatarBgs', value: ['pink','coral','rose','salmon'], label: 'Pink color pack' } },
   { id: 'session_10', title: 'Ocean pack', emoji: '🐬', desc: 'Check off 20 sessions', progress: () => Math.min(20, countSessionChecks()), target: 20, reward: { type: 'avatars', value: ['🐢','🐙','🐧','🐬','🐝','🦋'], label: 'Ocean avatars' } },
   { id: 'streak_7', title: 'Ember starter', emoji: '🔥', desc: 'Get a 7-day habit streak', progress: () => Math.min(7, bestHabitStreak()), target: 7, reward: { type: 'theme', value: 'ember', label: 'Ember theme' } },
   { id: 'streak_7b', title: 'Dino pack', emoji: '🦖', desc: 'Get a 10-day habit streak', progress: () => Math.min(10, bestHabitStreak()), target: 10, reward: { type: 'avatars', value: ['🦖','🦕','🐲'], label: 'Dino avatars' } },
@@ -4211,14 +4211,14 @@ const ACHIEVEMENTS = [
   { id: 'goal_one', title: 'Coffee break', emoji: '☕', desc: 'Complete 1 goal', progress: () => Math.min(1, countDoneGoals()), target: 1, reward: { type: 'theme', value: 'coffee', label: 'Coffee theme' } },
   { id: 'goal_two', title: 'Mint fresh', emoji: '🍃', desc: 'Complete 2 goals', progress: () => Math.min(2, countDoneGoals()), target: 2, reward: { type: 'theme', value: 'mint', label: 'Mint theme' } },
   { id: 'goal_three', title: 'Ocean waves', emoji: '🌊', desc: 'Complete 3 goals', progress: () => Math.min(3, countDoneGoals()), target: 3, reward: { type: 'theme', value: 'ocean', label: 'Ocean theme' } },
-  { id: 'color_sky', title: 'Sky blues', emoji: '💙', desc: 'Get a 12-day habit streak', progress: () => Math.min(12, bestHabitStreak()), target: 12, reward: { type: 'avatarBgs', value: ['sky','blue','slate'], label: 'Sky + Blue + Slate colors' } },
+  { id: 'color_sky', title: 'Sky blues', emoji: '💙', desc: 'Get a 21-day habit streak', progress: () => Math.min(21, bestHabitStreak()), target: 21, reward: { type: 'avatarBgs', value: ['sky','blue','slate'], label: 'Sky + Blue + Slate colors' } },
   { id: 'reflect_2', title: 'Aurora watcher', emoji: '🌌', desc: 'Write 5 reflections', progress: () => Math.min(5, countReflections()), target: 5, reward: { type: 'theme', value: 'aurora', label: 'Aurora theme' } },
   { id: 'library', title: 'Little library', emoji: '📚', desc: 'Finish 5 book reviews', progress: () => Math.min(5, countBookReviews()), target: 5, reward: { type: 'avatars', value: ['🌸','🍀','🎯','🧩','🎈'], label: 'Nature avatars' } },
   { id: 'explorer', title: 'Explorer', emoji: '🗺️', desc: 'Finish 5 inquiry reviews', progress: () => Math.min(5, countInquiryReviews()), target: 5, reward: { type: 'theme', value: 'sky', label: 'Sky theme' } },
   { id: 'session_20', title: 'Class champion', emoji: '🎓', desc: 'Check off 40 sessions', progress: () => Math.min(40, countSessionChecks()), target: 40, reward: { type: 'avatars', value: ['🐨','🐯','🐵','🐷','🐮'], label: 'Wild avatars' } },
-  { id: 'color_purple', title: 'Purple rain', emoji: '💜', desc: 'Earn 40 stars', progress: () => Math.min(40, currentPoints()), target: 40, reward: { type: 'avatarBgs', value: ['lilac','purple','violet'], label: 'Purple color pack' } },
+  { id: 'color_purple', title: 'Purple rain', emoji: '💜', desc: 'Earn 120 stars', progress: () => Math.min(120, currentPoints()), target: 120, reward: { type: 'avatarBgs', value: ['lilac','purple','violet'], label: 'Purple color pack' } },
   { id: 'stars_50', title: 'Star collector', emoji: '⭐', desc: 'Earn 50 stars', progress: () => Math.min(50, currentPoints()), target: 50, reward: { type: 'avatar', value: '🌟', label: 'Star avatar' } },
-  { id: 'color_gold', title: 'Golden touch', emoji: '✨', desc: 'Earn 75 stars', progress: () => Math.min(75, currentPoints()), target: 75, reward: { type: 'avatarBgs', value: ['gold','orange','tan'], label: 'Gold + Orange + Tan colors' } },
+  { id: 'color_gold', title: 'Golden touch', emoji: '✨', desc: 'Earn 250 stars', progress: () => Math.min(250, currentPoints()), target: 250, reward: { type: 'avatarBgs', value: ['gold','orange','tan'], label: 'Gold + Orange + Tan colors' } },
   { id: 'stars_100', title: 'Fun pack', emoji: '🎮', desc: 'Earn 100 stars', progress: () => Math.min(100, currentPoints()), target: 100, reward: { type: 'avatars', value: ['🚀','🌈','🎮','🎨','⚡','🏆'], label: 'Fun avatars' } },
   { id: 'panda_unlock', title: 'Panda friend', emoji: '🐼', desc: 'Complete 8 action steps', progress: () => Math.min(8, countDoneTasks()), target: 8, reward: { type: 'avatar', value: '🐼', label: 'Panda avatar' } },
 
@@ -4309,37 +4309,35 @@ function isAvatarUnlocked(a) {
   ensureUnlockDefaults();
   return state.unlockedAvatars.includes(a);
 }
+/** Live check — never trust a stored list alone */
 function isAvatarBgUnlocked(id) {
-  ensureUnlockDefaults();
   if (!id) return false;
   if (FREE_AVATAR_BGS.includes(id)) return true;
-  // Strict: only colors currently in the sanitized list
-  return Array.isArray(state.unlockedAvatarBgs) && state.unlockedAvatarBgs.includes(id);
+  for (let i = 0; i < ACHIEVEMENTS.length; i++) {
+    const a = ACHIEVEMENTS[i];
+    if (!a || !a.reward) continue;
+    const r = a.reward;
+    const isMatch =
+      (r.type === 'avatarBg' && r.value === id) ||
+      (r.type === 'avatarBgs' && Array.isArray(r.value) && r.value.indexOf(id) !== -1);
+    if (!isMatch) continue;
+    let p = 0;
+    try { p = a.progress(); } catch (e) { p = 0; }
+    if (p >= a.target) return true;
+  }
+  return false;
 }
 
 /**
- * Rebuild background-color unlocks from LIVE progress only.
- * Ignores stale local/cloud lists that may have unlocked everything.
+ * Rebuild stored background-color list from LIVE progress only.
  * Only gray is free; every other color needs its Wins target met right now.
  */
 function sanitizeAvatarBgUnlocks() {
   ensureUnlockDefaults();
   const allowed = new Set(FREE_AVATAR_BGS.slice());
-  const validIds = new Set((ALL_AVATAR_BGS || []).map(c => c.id));
-  ACHIEVEMENTS.forEach(a => {
-    if (!a || !a.reward) return;
-    if (a.reward.type !== 'avatarBg' && a.reward.type !== 'avatarBgs') return;
-    let p = 0;
-    try { p = a.progress(); } catch (e) { p = 0; }
-    if (!(p >= a.target)) return;
-    if (a.reward.type === 'avatarBg' && a.reward.value && validIds.has(a.reward.value)) {
-      allowed.add(a.reward.value);
-    }
-    if (a.reward.type === 'avatarBgs' && Array.isArray(a.reward.value)) {
-      a.reward.value.forEach(c => { if (validIds.has(c)) allowed.add(c); });
-    }
+  (ALL_AVATAR_BGS || []).forEach(c => {
+    if (c && c.id && isAvatarBgUnlocked(c.id)) allowed.add(c.id);
   });
-  // Never keep unknown / leftover ids from old saves
   state.unlockedAvatarBgs = Array.from(allowed);
   const user = state.users && state.currentUser ? state.users[state.currentUser] : null;
   if (user && user.avatarBg && !allowed.has(user.avatarBg)) {
